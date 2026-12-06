@@ -2,18 +2,29 @@ import { API_BASE_URL, ApiError, getErrorMessage } from "./client";
 import type { ChatMessage, ChatStreamEvent, ConversationSummary, SourceCitation } from "../types/chat";
 import type { RetrievalStrategy } from "../types/search";
 
+export function submitMessageFeedback(messageId: string, rating: "positive" | "negative") {
+  const token = window.sessionStorage.getItem("securedocs.accessToken");
+  return fetch(`${API_BASE_URL}/chat/messages/${encodeURIComponent(messageId)}/feedback`, {
+    method: "PUT", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ rating }),
+  }).then(async (response) => {
+    if (!response.ok) { const body = await response.json().catch(() => undefined); throw new ApiError(response.status, getErrorMessage(body, "Could not save feedback."), body); }
+    return response.json() as Promise<{ message_id: string; rating: "positive" | "negative" }>;
+  });
+}
+
 export function listConversations() {
   return jsonRequest<ConversationSummary[]>("/chat/conversations");
 }
 
 export function getConversation(id: string) {
-  return jsonRequest<{ id: string; title: string; messages: ChatMessage[] }>(
+  return jsonRequest<{ id: string; organization_id: string; title: string; messages: ChatMessage[] }>(
     `/chat/conversations/${encodeURIComponent(id)}`,
   );
 }
 
 export async function streamChat(
-  payload: { question: string; conversation_id?: string; retrieval_strategy?: RetrievalStrategy },
+  payload: { question: string; organization_id: string; conversation_id?: string; retrieval_strategy?: RetrievalStrategy },
   onEvent: (event: ChatStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

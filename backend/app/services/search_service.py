@@ -25,10 +25,9 @@ def search_documents(
     membership_query = select(OrganizationMember.id).where(
         OrganizationMember.user_id == user.id
     )
-    if payload.organization_id is not None:
-        membership_query = membership_query.where(
-            OrganizationMember.organization_id == payload.organization_id
-        )
+    membership_query = membership_query.where(
+        OrganizationMember.organization_id == payload.organization_id
+    )
     if db.scalar(membership_query.limit(1)) is None:
         raise PermissionError("You do not have access to that organization")
 
@@ -109,10 +108,9 @@ def _authorized_document_scope(user: User, payload: SearchRequest):
     memberships = select(OrganizationMember.organization_id).where(
         OrganizationMember.user_id == user.id
     )
-    if payload.organization_id is not None:
-        memberships = memberships.where(
-            OrganizationMember.organization_id == payload.organization_id
-        )
+    memberships = memberships.where(
+        OrganizationMember.organization_id == payload.organization_id
+    )
     return Document.organization_id.in_(memberships)
 
 

@@ -3,7 +3,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function AppLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, organizations, activeOrganizationId, setActiveOrganizationId } = useAuth();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -26,9 +26,12 @@ export function AppLayout() {
             <NavLink to="/documents" className={linkClass}>Documents</NavLink>
             <NavLink to="/search" className={linkClass}>Search</NavLink>
             <NavLink to="/chat" className={linkClass}>Chat</NavLink>
+            <NavLink to="/team" className={linkClass}>Team</NavLink>
             <NavLink to="/status" className={linkClass}>System status</NavLink>
           </nav>
           <div className="flex items-center gap-3">
+            {organizations.length > 1 && <label className="sr-only" htmlFor="active-organization">Organization</label>}
+            {organizations.length > 1 && <select id="active-organization" aria-label="Organization" value={activeOrganizationId ?? ""} onChange={(event) => setActiveOrganizationId(event.target.value)} className="max-w-48 rounded-md border border-line bg-white px-2 py-2 text-sm">{organizations.map((org) => <option key={org.id} value={org.id}>{org.name} · {org.role}</option>)}</select>}
             <ThemeToggle />
             <span className="hidden max-w-40 truncate text-sm text-muted sm:block" title={user?.email}>
               {user?.full_name}

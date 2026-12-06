@@ -7,6 +7,8 @@ from app.models.conversation_message import ConversationMessage
 from app.models.organization import Organization
 from app.models.organization_member import OrganizationMember
 from app.models.user import User
+from app.models.message_feedback import MessageFeedback
+from app.models.organization_invitation import OrganizationInvitation
 
 __all__ = [
     "Document",
@@ -18,4 +20,6 @@ __all__ = [
     "Organization",
     "OrganizationMember",
     "User",
+    "MessageFeedback",
+    "OrganizationInvitation",
 ]

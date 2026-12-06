@@ -1,17 +1,20 @@
 import json
 import logging
 from collections.abc import Iterator
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user
+from app.api.v1.organizations import require_membership
 from app.core.database import get_db
 from app.core.redis import get_redis
-from app.models import ConversationMessage, User
+from app.models import ConversationMessage, MessageFeedback, User
 from app.rag.embeddings import (
     EmbeddingBudgetExceeded,
     EmbeddingError,
@@ -30,6 +33,36 @@ from app.services import chat_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+class FeedbackRequest(BaseModel):
+    rating: Literal["positive", "negative"]
+
+
+@router.put("/messages/{message_id}/feedback")
+def submit_message_feedback(
+    message_id: UUID,
+    payload: FeedbackRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    message = db.get(ConversationMessage, message_id)
+    if message is None or message.role != "assistant":
+        raise HTTPException(status_code=404, detail="Assistant message not found")
+    conversation = chat_service.get_conversation(db, current_user, message.conversation_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Assistant message not found")
+    feedback = db.scalar(select(MessageFeedback).where(
+        MessageFeedback.message_id == message.id,
+        MessageFeedback.user_id == current_user.id,
+    ))
+    if feedback is None:
+        feedback = MessageFeedback(message_id=message.id, user_id=current_user.id, rating=payload.rating)
+        db.add(feedback)
+    else:
+        feedback.rating = payload.rating
+    db.commit()
+    return {"message_id": message.id, "rating": feedback.rating}
 
 
 @router.get("/conversations", response_model=list[ConversationSummary])
@@ -71,6 +104,7 @@ def create_chat(
     redis_client=Depends(get_redis),
 ) -> StreamingResponse:
     try:
+        require_membership(db, current_user, payload.organization_id)
         embedding_provider: EmbeddingProvider = get_embedding_provider()
         preparation = chat_service.prepare_chat(db, current_user, payload, embedding_provider, redis_client)
         llm_provider: LLMProvider | None = get_llm_provider() if preparation.citations else None

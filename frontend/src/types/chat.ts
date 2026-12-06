@@ -24,6 +24,7 @@ export type ChatMessage = {
   provider?: string | null;
   model?: string | null;
   created_at?: string;
+  feedback_rating?: "positive" | "negative" | null;
 };
 
 export type ChatStreamEvent =

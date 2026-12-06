@@ -9,6 +9,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { StatusPage } from "./pages/StatusPage";
 import { SearchPage } from "./pages/SearchPage";
 import { ChatPage } from "./pages/ChatPage";
+import { TeamPage } from "./pages/TeamPage";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
 export default function App() {
@@ -27,6 +28,7 @@ export default function App() {
                 <Route path="/documents" element={<DocumentsPage />} />
                 <Route path="/search" element={<SearchPage />} />
                 <Route path="/chat" element={<ChatPage />} />
+                <Route path="/team" element={<TeamPage />} />
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

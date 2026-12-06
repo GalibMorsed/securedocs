@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 class ChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=4_000)
     conversation_id: UUID | None = None
-    organization_id: UUID | None = None
+    organization_id: UUID
     retrieval_strategy: Literal["vector", "hybrid"] = "vector"
 
 

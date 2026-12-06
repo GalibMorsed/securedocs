@@ -56,6 +56,7 @@ beforeEach(() => {
   });
   vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => {
     if (String(url) === "/api/v1/auth/me") return jsonResponse(user);
+    if (String(url) === "/api/v1/organizations") return jsonResponse([{ id: "e86f4428-e648-460f-87e4-5ff880595cc2", name: "Writer Org", slug: "writer", role: "owner" }]);
     throw new Error(`Unexpected request: ${String(url)}`);
   }));
 });
@@ -79,7 +80,7 @@ describe("DocumentsPage uploads", () => {
 
   it("uploads selected files and displays the returned document with download action", async () => {
     const uploaded = apiDocument("notes.txt");
-    api.uploadDocument.mockImplementation(async (_file: File, _description: string, progress: (n: number) => void) => {
+    api.uploadDocument.mockImplementation(async (_file: File, _organizationId: string, _description: string, progress: (n: number) => void) => {
       progress(100);
       return uploaded;
     });
@@ -90,14 +91,14 @@ describe("DocumentsPage uploads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Upload file" }));
 
     expect(await screen.findByRole("heading", { name: "notes.txt" })).toBeInTheDocument();
-    expect(api.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ name: "notes.txt" }), "Team notes", expect.any(Function));
+    expect(api.uploadDocument).toHaveBeenCalledWith(expect.objectContaining({ name: "notes.txt" }), "e86f4428-e648-460f-87e4-5ff880595cc2", "Team notes", expect.any(Function));
     expect(screen.getByRole("button", { name: "Download notes.txt" })).toBeInTheDocument();
     expect(screen.getByLabelText("File")).toHaveValue("");
   });
 
   it("shows upload progress, retains the file, and offers retry after an API failure", async () => {
     let rejectUpload: (error: Error) => void = () => undefined;
-    api.uploadDocument.mockImplementation((_file: File, _description: string, progress: (n: number) => void) => {
+    api.uploadDocument.mockImplementation((_file: File, _organizationId: string, _description: string, progress: (n: number) => void) => {
       progress(42);
       return new Promise((_resolve, reject) => { rejectUpload = reject; });
     });
@@ -132,7 +133,7 @@ describe("DocumentsPage uploads", () => {
 
     expect(await screen.findByText("No searchable text was found in this document.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry processing empty.txt" }));
-    await waitFor(() => expect(api.retryDocumentProcessing).toHaveBeenCalledWith(failed.id));
+    await waitFor(() => expect(api.retryDocumentProcessing).toHaveBeenCalledWith(failed.id, "e86f4428-e648-460f-87e4-5ff880595cc2"));
     expect(await screen.findByText("uploaded", { exact: false })).toBeInTheDocument();
   });
 });

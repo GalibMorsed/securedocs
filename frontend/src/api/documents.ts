@@ -29,42 +29,45 @@ export function validateSelectedFile(file: File): string | null {
   return null;
 }
 
-export function listDocuments(options: { offset?: number; limit?: number } = {}) {
+export function listDocuments(organizationId: string, options: { offset?: number; limit?: number } = {}) {
   const params = new URLSearchParams();
+  params.set("organization_id", organizationId);
   if (options.offset !== undefined) params.set("offset", String(options.offset));
   if (options.limit !== undefined) params.set("limit", String(options.limit));
   const query = params.size > 0 ? `?${params.toString()}` : "";
   return apiRequest<DocumentRecord[]>(`/documents${query}`);
 }
 
-export function createDocument(payload: DocumentPayload) {
-  return apiRequest<DocumentRecord>("/documents", {
+export function createDocument(organizationId: string, payload: DocumentPayload) {
+  return apiRequest<DocumentRecord>(`/documents?organization_id=${encodeURIComponent(organizationId)}`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export function updateDocument(id: string, payload: Partial<DocumentPayload>) {
-  return apiRequest<DocumentRecord>(`/documents/${encodeURIComponent(id)}`, {
+function scopedPath(id: string, organizationId: string, suffix = "") { return `/documents/${encodeURIComponent(id)}${suffix}?organization_id=${encodeURIComponent(organizationId)}`; }
+export function updateDocument(id: string, organizationId: string, payload: Partial<DocumentPayload>) {
+  return apiRequest<DocumentRecord>(scopedPath(id, organizationId), {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
 }
 
-export function deleteDocument(id: string) {
-  return apiRequest<void>(`/documents/${encodeURIComponent(id)}`, {
+export function deleteDocument(id: string, organizationId: string) {
+  return apiRequest<void>(scopedPath(id, organizationId), {
     method: "DELETE",
   });
 }
 
-export function retryDocumentProcessing(id: string) {
-  return apiRequest<DocumentRecord>(`/documents/${encodeURIComponent(id)}/retry`, {
+export function retryDocumentProcessing(id: string, organizationId: string) {
+  return apiRequest<DocumentRecord>(scopedPath(id, organizationId, "/retry"), {
     method: "POST",
   });
 }
 
 export function uploadDocument(
   file: File,
+  organizationId: string,
   description: string,
   onProgress: (percent: number) => void,
 ): Promise<DocumentRecord> {
@@ -74,7 +77,7 @@ export function uploadDocument(
     formData.append("file", file, file.name);
     if (description.trim()) formData.append("description", description.trim());
 
-    request.open("POST", `${API_BASE_URL}/documents/upload`);
+    request.open("POST", `${API_BASE_URL}/documents/upload?organization_id=${encodeURIComponent(organizationId)}`);
     const token = window.sessionStorage.getItem("securedocs.accessToken");
     if (token) request.setRequestHeader("Authorization", `Bearer ${token}`);
 
@@ -103,8 +106,21 @@ export function uploadDocument(
   });
 }
 
-export function downloadDocument(id: string): Promise<Blob> {
-  return apiBlobRequest(`/documents/${encodeURIComponent(id)}/download`);
+export function downloadDocument(id: string, organizationId: string): Promise<Blob> {
+  return apiBlobRequest(scopedPath(id, organizationId, "/download"));
+}
+
+export type DocumentGrant = { id: string; document_id: string; user_id: string; permission: "read" | "edit" | "manage" };
+function permissionPath(id: string, organizationId: string) { return `/documents/${encodeURIComponent(id)}/permissions?organization_id=${encodeURIComponent(organizationId)}`; }
+export function listDocumentAccess(id: string, organizationId: string) { return apiRequest<DocumentGrant[]>(permissionPath(id, organizationId)); }
+export function grantDocumentAccess(id: string, organizationId: string, userId: string, permission: DocumentGrant["permission"]) {
+  return apiRequest<DocumentGrant>(permissionPath(id, organizationId), { method: "POST", body: JSON.stringify({ user_id: userId, permission }) });
+}
+export function updateDocumentAccess(id: string, organizationId: string, grantId: string, userId: string, permission: DocumentGrant["permission"]) {
+  return apiRequest<DocumentGrant>(`${permissionPath(id, organizationId).replace(/\?.*$/, "")}/${encodeURIComponent(grantId)}?organization_id=${encodeURIComponent(organizationId)}`, { method: "PATCH", body: JSON.stringify({ user_id: userId, permission }) });
+}
+export function revokeDocumentAccess(id: string, organizationId: string, grantId: string) {
+  return apiRequest<void>(`${permissionPath(id, organizationId).replace(/\?.*$/, "")}/${encodeURIComponent(grantId)}?organization_id=${encodeURIComponent(organizationId)}`, { method: "DELETE" });
 }
 
 function parseJson(value: string): unknown {

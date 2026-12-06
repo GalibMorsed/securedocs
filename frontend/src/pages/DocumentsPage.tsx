@@ -11,6 +11,9 @@ import {
   validateSelectedFile,
 } from "../api/documents";
 import type { DocumentRecord, DocumentStatus } from "../types/documents";
+import { useAuth } from "../auth/AuthProvider";
+import { grantDocumentAccess, listDocumentAccess, revokeDocumentAccess, updateDocumentAccess, type DocumentGrant } from "../api/documents";
+import { listMembers, type OrganizationMember } from "../api/organizations";
 
 const statusStyles: Record<DocumentStatus, string> = {
   uploaded: "bg-blue-50 text-blue-700",
@@ -20,6 +23,7 @@ const statusStyles: Record<DocumentStatus, string> = {
 };
 
 export function DocumentsPage() {
+  const { activeOrganizationId } = useAuth();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -33,21 +37,27 @@ export function DocumentsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [grantTarget, setGrantTarget] = useState("");
+  const [grantLevel, setGrantLevel] = useState<"read" | "edit" | "manage">("read");
+  const [permissionRows, setPermissionRows] = useState<Record<string, DocumentGrant[]>>({});
   const fileInput = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async (showLoading = true) => {
+    if (!activeOrganizationId) { setDocuments([]); setLoading(false); return; }
     if (showLoading) setLoading(true);
     setLoadError(null);
     try {
-      setDocuments(await listDocuments());
+      setDocuments(await listDocuments(activeOrganizationId));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Could not load documents.");
     } finally {
       if (showLoading) setLoading(false);
     }
-  }, []);
+  }, [activeOrganizationId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (activeOrganizationId) void listMembers(activeOrganizationId).then(setMembers).catch(() => setMembers([])); }, [activeOrganizationId]);
   useEffect(() => {
     if (!loading && window.location.hash.startsWith("#document-")) {
       document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: "center" });
@@ -79,7 +89,8 @@ export function DocumentsPage() {
     setUploadFailed(false);
     setUploadProgress(0);
     try {
-      const uploaded = await uploadDocument(selectedFile, description, setUploadProgress);
+      if (!activeOrganizationId) throw new Error("Choose an organization first.");
+      const uploaded = await uploadDocument(selectedFile, activeOrganizationId, description, setUploadProgress);
       setDocuments((current) => [uploaded, ...current]);
       setSelectedFile(null);
       setDescription("");
@@ -97,7 +108,8 @@ export function DocumentsPage() {
     setActionError(null);
     setDownloadingId(document.id);
     try {
-      const blob = await downloadDocument(document.id);
+      if (!activeOrganizationId) return;
+      const blob = await downloadDocument(document.id, activeOrganizationId);
       const url = URL.createObjectURL(blob);
       const anchor = window.document.createElement("a");
       anchor.href = url;
@@ -115,7 +127,8 @@ export function DocumentsPage() {
     setActionError(null);
     setDeletingId(document.id);
     try {
-      await deleteDocument(document.id);
+      if (!activeOrganizationId) return;
+      await deleteDocument(document.id, activeOrganizationId);
       setDocuments((current) => current.filter((item) => item.id !== document.id));
     } catch (error) {
       setActionError(error instanceof ApiError ? error.message : "Could not delete the document.");
@@ -128,13 +141,38 @@ export function DocumentsPage() {
     setActionError(null);
     setRetryingId(document.id);
     try {
-      const retried = await retryDocumentProcessing(document.id);
+      if (!activeOrganizationId) return;
+      const retried = await retryDocumentProcessing(document.id, activeOrganizationId);
       setDocuments((current) => current.map((item) => item.id === document.id ? retried : item));
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Could not retry document processing.");
     } finally {
       setRetryingId(null);
     }
+  }
+
+  async function handleGrant(document: DocumentRecord) {
+    if (!activeOrganizationId || !grantTarget) return;
+    try { await grantDocumentAccess(document.id, activeOrganizationId, grantTarget, grantLevel); const rows = await listDocumentAccess(document.id, activeOrganizationId); setPermissionRows((old) => ({ ...old, [document.id]: rows })); setActionError(null); }
+    catch (error) { setActionError(error instanceof Error ? error.message : "Could not grant access."); }
+  }
+
+  async function loadGrants(document: DocumentRecord) {
+    if (!activeOrganizationId) return;
+    try { const rows = await listDocumentAccess(document.id, activeOrganizationId); setPermissionRows((old) => ({ ...old, [document.id]: rows })); }
+    catch (error) { setActionError(error instanceof Error ? error.message : "Could not load permissions."); }
+  }
+
+  async function changeGrant(document: DocumentRecord, grant: DocumentGrant, permission: DocumentGrant["permission"]) {
+    if (!activeOrganizationId) return;
+    try { await updateDocumentAccess(document.id, activeOrganizationId, grant.id, grant.user_id, permission); await loadGrants(document); }
+    catch (error) { setActionError(error instanceof Error ? error.message : "Could not update permission."); }
+  }
+
+  async function removeGrant(document: DocumentRecord, grantId: string) {
+    if (!activeOrganizationId) return;
+    try { await revokeDocumentAccess(document.id, activeOrganizationId, grantId); await loadGrants(document); }
+    catch (error) { setActionError(error instanceof Error ? error.message : "Could not revoke permission."); }
   }
 
   return (
@@ -202,6 +240,8 @@ export function DocumentsPage() {
                 {documents.map((document) => (
                   <li id={`document-${document.id}`} key={document.id} className="flex flex-col gap-4 border-b border-line p-5 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                     <div className="flex min-w-0 items-start gap-4"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-accent" aria-hidden="true">▤</div><div className="min-w-0"><h2 className="truncate font-semibold">{document.name}</h2>{document.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{document.description}</p>}{document.processing_error && <p className="mt-2 text-sm text-fail" role="status">{document.processing_error}</p>}<p className="mt-2 text-xs text-muted">{document.mime_type ?? "Metadata only"}{document.file_size !== null && ` · ${formatBytes(document.file_size)}`}{` · ${document.versions.length} ${document.versions.length === 1 ? "version" : "versions"}`}</p></div></div>
+                    {members.length > 1 && <div className="flex flex-wrap gap-2"><select aria-label={`Share ${document.name} with`} value={grantTarget} onChange={(event) => setGrantTarget(event.target.value)} className="max-w-36 rounded border border-line px-2 py-1 text-xs"><option value="">Share with…</option>{members.filter((member) => member.user_id !== document.owner_id).map((member) => <option key={member.user_id} value={member.user_id}>{member.full_name}</option>)}</select><select aria-label="Permission level" value={grantLevel} onChange={(event) => setGrantLevel(event.target.value as typeof grantLevel)} className="rounded border border-line px-2 py-1 text-xs"><option value="read">Read</option><option value="edit">Edit</option><option value="manage">Manage</option></select><button type="button" disabled={!grantTarget} onClick={() => void handleGrant(document)} className="rounded border border-line px-2 py-1 text-xs text-accent">Grant access</button></div>}
+                    {members.length > 1 && <details onToggle={(event) => { if (event.currentTarget.open) void loadGrants(document); }} className="text-xs"><summary className="cursor-pointer font-medium text-accent">Manage access</summary><ul className="mt-2 space-y-2">{(permissionRows[document.id] ?? []).map((grant) => <li key={grant.id} className="flex flex-wrap items-center gap-2"><span>{members.find((member) => member.user_id === grant.user_id)?.email ?? "Member"}</span><select aria-label={`Permission for ${grant.user_id}`} value={grant.permission} onChange={(event) => void changeGrant(document, grant, event.target.value as DocumentGrant["permission"])} className="rounded border border-line px-1 py-1"><option value="read">Read</option><option value="edit">Edit</option><option value="manage">Manage</option></select><button type="button" onClick={() => void removeGrant(document, grant.id)} className="text-fail">Revoke</button></li>)}</ul></details>}
                     <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end"><div className="text-right"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusStyles[document.status]}`}>{document.status}</span><p className="mt-1 text-xs text-muted">Updated {formatDate(document.updated_at)}</p></div>{canRetryProcessing(document) && document.has_file && <button type="button" onClick={() => void handleRetry(document)} disabled={retryingId === document.id} aria-label={`Retry processing ${document.name}`} className="rounded-md border border-line px-3 py-2 text-sm font-medium text-accent hover:bg-blue-50 disabled:opacity-60">{retryingId === document.id ? "Retrying…" : "Retry"}</button>}{document.has_file && <button type="button" onClick={() => void handleDownload(document)} disabled={downloadingId === document.id} aria-label={`Download ${document.name}`} className="rounded-md border border-line px-3 py-2 text-sm font-medium text-accent hover:bg-blue-50 disabled:opacity-60">{downloadingId === document.id ? "Downloading…" : "Download"}</button>}<button type="button" onClick={() => void handleDelete(document)} disabled={deletingId === document.id} aria-label={`Delete ${document.name}`} className="rounded-md border border-line px-3 py-2 text-sm font-medium text-fail hover:bg-red-50 disabled:opacity-60">{deletingId === document.id ? "Deleting…" : "Delete"}</button></div>
                   </li>
                 ))}

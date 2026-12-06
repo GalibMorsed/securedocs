@@ -2,8 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { searchDocuments } from "../api/search";
 import type { RetrievalStrategy, SearchResult } from "../types/search";
+import { useAuth } from "../auth/AuthProvider";
 
 export function SearchPage() {
+  const { activeOrganizationId } = useAuth();
   const [query, setQuery] = useState("");
   const [retrievalStrategy, setRetrievalStrategy] = useState<RetrievalStrategy>("vector");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -14,7 +16,7 @@ export function SearchPage() {
   async function runSearch() {
     if (loading || query.trim().length < 2) return;
     setLoading(true); setError(null); setSearched(true);
-    try { setResults((await searchDocuments(query.trim(), 8, retrievalStrategy)).results); }
+    try { if (!activeOrganizationId) throw new Error("Choose an organization first."); setResults((await searchDocuments(query.trim(), activeOrganizationId, 8, retrievalStrategy)).results); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Search failed. Please try again."); setResults([]); }
     finally { setLoading(false); }
   }

@@ -47,14 +47,12 @@ def prepare_chat(
         )
         if conversation is None:
             raise LookupError("Conversation not found")
-        if payload.organization_id is not None and conversation.organization_id != payload.organization_id:
+        if conversation.organization_id != payload.organization_id:
             raise LookupError("Conversation not found")
 
     membership_query = select(OrganizationMember).where(OrganizationMember.user_id == user.id)
-    organization_id = conversation.organization_id if conversation is not None else payload.organization_id
-    if organization_id is not None:
-        membership_query = membership_query.where(OrganizationMember.organization_id == organization_id)
-    membership = db.scalar(membership_query.order_by(OrganizationMember.created_at).limit(1))
+    organization_id = payload.organization_id
+    membership = db.scalar(membership_query.where(OrganizationMember.organization_id == organization_id))
     if membership is None:
         raise PermissionError("You do not have access to that organization")
     if conversation is not None and not _conversation_sources_are_readable(db, conversation, user):

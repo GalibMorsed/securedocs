@@ -1,0 +1,9 @@
+{
+  "retrieval": {"recall_at_5_minimum": 0.8, "mrr_minimum": 0.7},
+  "citations": {"supported_answer_rate_minimum": 0.8},
+  "abstention": {"no_evidence_decline_rate_minimum": 1.0},
+  "authorization": {"cross_organization_leaks_maximum": 0},
+  "live_provider_runs_are_ci_gated": false,
+  "baseline_status": "pending-live-run",
+  "baseline_note": "Capture against the deployed evaluation corpus using scripts/evaluate_search.py before changing retrieval defaults."
+}

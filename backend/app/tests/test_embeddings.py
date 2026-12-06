@@ -51,7 +51,7 @@ def test_search_sql_filters_organization_membership_before_vector_results(monkey
 
     monkeypatch.setattr(service, "reserve_embedding_tokens", lambda *_: None)
     user = SimpleNamespace(id=uuid4())
-    result = search_documents(FakeDb(), user, SearchRequest(query="policy rules"),
+    result = search_documents(FakeDb(), user, SearchRequest(query="policy rules", organization_id=uuid4()),
         SimpleNamespace(embed_text=lambda _: [0.1] * 4096), object())
     assert result[0].document_name == "Policy"
     sql = captured["sql"].lower()

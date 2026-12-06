@@ -21,6 +21,7 @@ from app.api.v1.dependencies import get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models import Document, OrganizationMember, User
+from app.api.v1.organizations import require_membership
 from app.schemas.documents import DocumentCreate, DocumentResponse, DocumentUpdate
 from app.services import document_processing, document_service
 from app.services.file_validation import InvalidUploadedFile, validate_file
@@ -32,16 +33,6 @@ UPLOAD_CHUNK_SIZE = 64 * 1024
 logger = logging.getLogger(__name__)
 
 
-def _require_membership(db: Session, user: User) -> OrganizationMember:
-    membership = document_service.get_user_membership(db, user)
-    if membership is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You must belong to an organization to access documents",
-        )
-    return membership
-
-
 @router.post(
     "",
     response_model=DocumentResponse,
@@ -50,10 +41,11 @@ def _require_membership(db: Session, user: User) -> OrganizationMember:
 )
 def create_document(
     payload: DocumentCreate,
+    organization_id: UUID = Query(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DocumentResponse:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     if membership.role == "viewer":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -71,12 +63,13 @@ def create_document(
 
 @router.get("", response_model=list[DocumentResponse], summary="List organization documents")
 def list_documents(
+    organization_id: UUID = Query(...),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=200),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[DocumentResponse]:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     documents = document_service.list_documents(
         db, membership.organization_id, current_user.id, offset=offset, limit=limit
     )
@@ -90,6 +83,7 @@ def list_documents(
     summary="Upload a private document file",
 )
 def upload_document(
+    organization_id: UUID = Query(...),
     file: UploadFile = File(...),
     description: str | None = Form(default=None, max_length=10_000),
     db: Session = Depends(get_db),
@@ -97,7 +91,7 @@ def upload_document(
     storage: FileStorage = Depends(get_storage),
     enqueue_document: EnqueueDocument = Depends(get_processing_queue),
 ) -> DocumentResponse:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     if membership.role == "viewer":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -145,11 +139,12 @@ def upload_document(
 )
 def download_document(
     document_id: UUID,
+    organization_id: UUID = Query(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     storage: FileStorage = Depends(get_storage),
 ) -> StreamingResponse:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     document = document_service.get_document(
         db, membership.organization_id, document_id, current_user.id
     )
@@ -184,10 +179,11 @@ def download_document(
 )
 def read_document(
     document_id: UUID,
+    organization_id: UUID = Query(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DocumentResponse:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     document = document_service.get_document(
         db, membership.organization_id, document_id, current_user.id
     )
@@ -204,11 +200,12 @@ def read_document(
 def update_document(
     document_id: UUID,
     payload: DocumentUpdate,
+    organization_id: UUID = Query(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     enqueue_document: EnqueueDocument = Depends(get_processing_queue),
 ) -> DocumentResponse:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     document = document_service.get_document(
         db, membership.organization_id, document_id, current_user.id
     )
@@ -237,11 +234,12 @@ def update_document(
 )
 def retry_document_processing(
     document_id: UUID,
+    organization_id: UUID = Query(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     enqueue_document: EnqueueDocument = Depends(get_processing_queue),
 ) -> DocumentResponse:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     document = document_service.get_document(
         db, membership.organization_id, document_id, current_user.id
     )
@@ -282,11 +280,12 @@ def retry_document_processing(
 )
 def delete_document(
     document_id: UUID,
+    organization_id: UUID = Query(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     storage: FileStorage = Depends(get_storage),
 ) -> Response:
-    membership = _require_membership(db, current_user)
+    membership = require_membership(db, current_user, organization_id)
     document = document_service.get_document(
         db, membership.organization_id, document_id, current_user.id
     )

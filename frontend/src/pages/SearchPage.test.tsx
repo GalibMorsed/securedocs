@@ -5,6 +5,7 @@ import { searchDocuments } from "../api/search";
 import { SearchPage } from "./SearchPage";
 
 vi.mock("../api/search", () => ({ searchDocuments: vi.fn() }));
+vi.mock("../auth/AuthProvider", () => ({ useAuth: () => ({ activeOrganizationId: "org-1" }) }));
 
 const mockedSearch = vi.mocked(searchDocuments);
 const result = {
@@ -24,7 +25,7 @@ describe("SearchPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByText(result.content)).toBeInTheDocument();
     expect(screen.getByText(/Page 4.*87% relevance.*87% cosine/)).toBeInTheDocument();
-    expect(mockedSearch).toHaveBeenCalledWith("incident reporting", 8, "vector");
+    expect(mockedSearch).toHaveBeenCalledWith("incident reporting", "org-1", 8, "vector");
     expect(screen.getByRole("link", { name: "Security policy" })).toHaveAttribute("href", "/documents#document-doc-1");
   });
 

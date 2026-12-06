@@ -190,6 +190,8 @@ def main() -> int:
     parser.add_argument("--organization-id", default=os.environ.get("SECUREDOCS_ORGANIZATION_ID"))
     parser.add_argument("--include-chat", action="store_true", help="Also call Chat for each question; provider usage/cost may apply.")
     args = parser.parse_args()
+    if not args.organization_id:
+        parser.error("--organization-id or SECUREDOCS_ORGANIZATION_ID is required for organization-scoped evaluation")
     token = os.environ.get("SECUREDOCS_ACCESS_TOKEN", "").strip()
     if not token:
         parser.error("Set SECUREDOCS_ACCESS_TOKEN to a disposable test user's access token.")

@@ -16,6 +16,10 @@ def _token(client, email, org):
     return response.json()["access_token"]
 
 
+def _organization_id(client, token):
+    return client.get("/api/v1/organizations", headers={"Authorization": f"Bearer {token}"}).json()[0]["id"]
+
+
 class FakeLLM:
     provider_name = "openrouter"
     model = "qwen/test-instruct"
@@ -43,7 +47,7 @@ def test_chat_streams_grounded_answer_and_persists_verified_citations(auth_clien
     response = auth_client.post(
         "/api/v1/chat",
         headers={"Authorization": f"Bearer {token}"},
-        json={"question": "How do I report an incident?"},
+        json={"question": "How do I report an incident?", "organization_id": _organization_id(auth_client, token)},
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -82,7 +86,7 @@ def test_chat_returns_no_context_without_calling_llm(auth_client, monkeypatch):
     response = auth_client.post(
         "/api/v1/chat",
         headers={"Authorization": f"Bearer {token}"},
-        json={"question": "What is the unknown policy?"},
+        json={"question": "What is the unknown policy?", "organization_id": _organization_id(auth_client, token)},
     )
     assert response.status_code == 200
     assert "event: sources\ndata: {\"citations\": [], \"no_relevant_sources\": true}" in response.text
@@ -91,6 +95,30 @@ def test_chat_returns_no_context_without_calling_llm(auth_client, monkeypatch):
 
 def test_chat_requires_authentication(client):
     assert client.post("/api/v1/chat", json={"question": "What does our policy say?"}).status_code == 401
+
+
+def test_message_feedback_is_owned_upserted_and_assistant_only(auth_client):
+    from app.models import Conversation, ConversationMessage, OrganizationMember, User, MessageFeedback
+    token = _token(auth_client, "feedback-owner@example.com", "Feedback Org")
+    owner_id = UUID(auth_client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).json()["id"])
+    with auth_client.app.state.test_session() as db:
+        member = db.query(OrganizationMember).filter_by(user_id=owner_id).one()
+        conversation = Conversation(organization_id=member.organization_id, user_id=owner_id, title="Feedback test")
+        db.add(conversation); db.flush()
+        user_message = ConversationMessage(conversation_id=conversation.id, organization_id=member.organization_id, user_id=owner_id, role="user", content="Question", citations=[])
+        assistant_message = ConversationMessage(conversation_id=conversation.id, organization_id=member.organization_id, user_id=owner_id, role="assistant", content="Answer", citations=[])
+        db.add_all([user_message, assistant_message]); db.commit()
+        user_message_id, assistant_message_id = user_message.id, assistant_message.id
+    headers = {"Authorization": f"Bearer {token}"}
+    url = f"/api/v1/chat/messages/{assistant_message_id}/feedback"
+    assert auth_client.put(url, headers=headers, json={"rating": "positive"}).status_code == 200
+    assert auth_client.put(url, headers=headers, json={"rating": "negative"}).status_code == 200
+    with auth_client.app.state.test_session() as db:
+        rows = db.query(MessageFeedback).filter_by(message_id=assistant_message_id, user_id=owner_id).all()
+        assert len(rows) == 1 and rows[0].rating == "negative"
+    assert auth_client.put(f"/api/v1/chat/messages/{user_message_id}/feedback", headers=headers, json={"rating": "positive"}).status_code == 404
+    outsider = _token(auth_client, "feedback-outsider@example.com", "Elsewhere")
+    assert auth_client.put(url, headers={"Authorization": f"Bearer {outsider}"}, json={"rating": "positive"}).status_code == 404
 
 
 def test_conversation_history_is_hidden_after_cited_document_access_is_revoked(auth_client):

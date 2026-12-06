@@ -8,7 +8,9 @@ vi.mock("../api/chat", () => ({
   listConversations: vi.fn(),
   getConversation: vi.fn(),
   streamChat: vi.fn(),
+  submitMessageFeedback: vi.fn(),
 }));
+vi.mock("../auth/AuthProvider", () => ({ useAuth: () => ({ activeOrganizationId: "org-1" }) }));
 
 const mockList = vi.mocked(listConversations);
 const mockStream = vi.mocked(streamChat);
@@ -35,7 +37,7 @@ describe("ChatPage", () => {
     expect(await screen.findByText("The policy says to report incidents promptly.")).toBeInTheDocument();
     expect(screen.getByText("Sources verified by SecureDocs")).toBeInTheDocument();
     expect(screen.getByText(citation.source_text)).toBeInTheDocument();
-    expect(mockStream).toHaveBeenCalledWith(expect.objectContaining({ retrieval_strategy: "hybrid" }), expect.any(Function));
+    expect(mockStream).toHaveBeenCalledWith(expect.objectContaining({ retrieval_strategy: "hybrid", organization_id: "org-1" }), expect.any(Function));
     expect(screen.getByRole("link", { name: "Security policy · Page 3" })).toHaveAttribute("href", "/documents#document-document-1");
   });
 

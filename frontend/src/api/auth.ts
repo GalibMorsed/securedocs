@@ -21,6 +21,12 @@ export interface RegisterPayload {
   organization_name: string;
 }
 
+export interface OrganizationMembership { id: string; name: string; slug: string; role: string }
+
+export function getOrganizations(): Promise<OrganizationMembership[]> {
+  return apiRequest<OrganizationMembership[]>("/organizations");
+}
+
 export function register(payload: RegisterPayload): Promise<AuthResponse> {
   return apiRequest<AuthResponse>("/auth/register", {
     method: "POST",

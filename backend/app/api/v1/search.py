@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user
+from app.api.v1.organizations import require_membership
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.redis import get_redis
@@ -21,6 +22,7 @@ def search(
     redis_client=Depends(get_redis),
 ) -> SearchResponse:
     try:
+        require_membership(db, current_user, payload.organization_id)
         provider: EmbeddingProvider = get_embedding_provider()
         results = search_documents(db, current_user, payload, provider, redis_client)
     except EmbeddingBudgetExceeded as exc:
