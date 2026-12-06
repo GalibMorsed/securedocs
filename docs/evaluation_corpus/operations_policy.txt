@@ -1,0 +1,5 @@
+SecureDocs Synthetic Operations Policy
+
+This is fabricated evaluation content. It contains no real company or personal data.
+
+Production databases are backed up every day at 02:00 UTC. The platform team checks backup completion each morning and performs a restore exercise every quarter. Travel meals are reimbursed up to 65 US dollars per employee per day, including tax and tip. A manager must approve any exception before the expense is incurred.

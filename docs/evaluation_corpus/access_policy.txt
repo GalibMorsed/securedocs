@@ -1,0 +1,5 @@
+SecureDocs Synthetic Access Policy
+
+This is fabricated evaluation content. It contains no real company or personal data.
+
+The employee's manager approves access to confidential files. A contractor requesting temporary access must have an employee sponsor and manager approval. Temporary project-folder access expires automatically after 72 hours; extensions require a new approval. Administrators review active contractor access every week and remove access when the project ends.

@@ -1,0 +1,5 @@
+SecureDocs Synthetic Records Retention Schedule
+
+This is fabricated evaluation content. It contains no real company or personal data.
+
+Finance retains invoices, receipts, and annual financial statements for seven years after the end of the fiscal year. Human Resources retains employment and payroll records for six years after an employee leaves. Legal holds suspend normal deletion until Legal releases the hold. At the end of the retention period, the records owner requests secure deletion from the records administrator.

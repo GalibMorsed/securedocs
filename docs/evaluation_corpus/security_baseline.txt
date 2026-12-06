@@ -1,0 +1,5 @@
+SecureDocs Synthetic Security Baseline
+
+This is fabricated evaluation content. It contains no real company or personal data.
+
+Passwords must contain at least 14 characters. Multi-factor authentication is required for remote access. After five consecutive failed sign-in attempts, the account is locked for 15 minutes. Employees must report a suspected security incident to the Security team within 30 minutes of discovery. A lost company laptop must be reported to IT within one hour so that IT can revoke its sessions and start a remote wipe.
