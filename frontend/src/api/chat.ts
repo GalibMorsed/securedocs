@@ -1,5 +1,6 @@
 import { API_BASE_URL, ApiError, getErrorMessage } from "./client";
 import type { ChatMessage, ChatStreamEvent, ConversationSummary, SourceCitation } from "../types/chat";
+import type { RetrievalStrategy } from "../types/search";
 
 export function listConversations() {
   return jsonRequest<ConversationSummary[]>("/chat/conversations");
@@ -12,7 +13,7 @@ export function getConversation(id: string) {
 }
 
 export async function streamChat(
-  payload: { question: string; conversation_id?: string },
+  payload: { question: string; conversation_id?: string; retrieval_strategy?: RetrievalStrategy },
   onEvent: (event: ChatStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

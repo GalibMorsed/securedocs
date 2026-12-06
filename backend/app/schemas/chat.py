@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -8,6 +9,7 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=4_000)
     conversation_id: UUID | None = None
     organization_id: UUID | None = None
+    retrieval_strategy: Literal["vector", "hybrid"] = "vector"
 
 
 class SourceCitation(BaseModel):
@@ -16,7 +18,8 @@ class SourceCitation(BaseModel):
     chunk_id: UUID
     page_number: int | None
     source_text: str
-    similarity_score: float
+    similarity_score: float | None = None
+    retrieval_score: float | None = None
 
 
 class ConversationSummary(BaseModel):

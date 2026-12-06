@@ -4,7 +4,8 @@ export type SourceCitation = {
   chunk_id: string;
   page_number: number | null;
   source_text: string;
-  similarity_score: number;
+  similarity_score: number | null;
+  retrieval_score?: number | null;
 };
 
 export type ConversationSummary = {

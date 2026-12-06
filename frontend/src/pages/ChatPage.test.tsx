@@ -29,11 +29,13 @@ describe("ChatPage", () => {
       onEvent({ type: "done", conversation_id: "conversation-1", message_id: "assistant-1", answer: "The policy says to report incidents promptly.", citations: [citation], no_relevant_sources: false });
     });
     render(<MemoryRouter><ChatPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText("Retrieval strategy"), { target: { value: "hybrid" } });
     fireEvent.change(screen.getByLabelText("Ask a question about your documents"), { target: { value: "How do I report an incident?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("The policy says to report incidents promptly.")).toBeInTheDocument();
     expect(screen.getByText("Sources verified by SecureDocs")).toBeInTheDocument();
     expect(screen.getByText(citation.source_text)).toBeInTheDocument();
+    expect(mockStream).toHaveBeenCalledWith(expect.objectContaining({ retrieval_strategy: "hybrid" }), expect.any(Function));
     expect(screen.getByRole("link", { name: "Security policy · Page 3" })).toHaveAttribute("href", "/documents#document-document-1");
   });
 

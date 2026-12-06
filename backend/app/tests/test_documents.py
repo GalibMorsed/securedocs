@@ -238,6 +238,41 @@ def test_document_edit_permission_grant_allows_member_to_edit(auth_client):
     assert updated.json()["description"] == "Edited by a permitted teammate"
 
 
+def test_explicit_document_grants_scope_read_access_inside_organization(auth_client):
+    owner_account = _register(
+        auth_client, email="acl-owner@example.com", organization="ACL Org"
+    )
+    created = auth_client.post(
+        "/api/v1/documents",
+        headers=_headers(owner_account["access_token"]),
+        json={"name": "Restricted evaluation note"},
+    )
+    document_id = created.json()["id"]
+
+    with auth_client.app.state.test_session() as db:
+        organization_id = UUID(created.json()["organization_id"])
+        reader = User(email="acl-reader@example.com", password_hash=hash_password("correct horse battery staple"), full_name="Reader")
+        other_member = User(email="acl-other@example.com", password_hash=hash_password("correct horse battery staple"), full_name="Other member")
+        db.add_all([reader, other_member])
+        db.flush()
+        db.add_all([
+            OrganizationMember(organization_id=organization_id, user_id=reader.id, role="member"),
+            OrganizationMember(organization_id=organization_id, user_id=other_member.id, role="member"),
+            DocumentPermission(document_id=UUID(document_id), user_id=reader.id, permission="read"),
+        ])
+        db.commit()
+        reader_token = create_access_token(reader.id)
+        other_token = create_access_token(other_member.id)
+
+    owner_headers = _headers(owner_account["access_token"])
+    reader_headers = _headers(reader_token)
+    other_headers = _headers(other_token)
+    assert len(auth_client.get("/api/v1/documents", headers=owner_headers).json()) == 1
+    assert len(auth_client.get("/api/v1/documents", headers=reader_headers).json()) == 1
+    assert auth_client.get("/api/v1/documents", headers=other_headers).json() == []
+    assert auth_client.get(f"/api/v1/documents/{document_id}", headers=other_headers).status_code == 404
+
+
 def test_private_text_upload_and_download(auth_client):
     account = _register(
         auth_client, email="upload@example.com", organization="Upload Org"

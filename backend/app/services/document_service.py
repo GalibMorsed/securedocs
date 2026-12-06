@@ -12,6 +12,7 @@ from app.models import (
     OrganizationMember,
     User,
 )
+from app.services.document_access import readable_document_clause
 from app.schemas.documents import DocumentCreate, DocumentUpdate
 from app.storage.base import FileStorage
 
@@ -30,6 +31,7 @@ def get_user_membership(db: Session, user: User) -> OrganizationMember | None:
 def list_documents(
     db: Session,
     organization_id: UUID,
+    user_id: UUID,
     *,
     offset: int = 0,
     limit: int = 100,
@@ -38,7 +40,10 @@ def list_documents(
         db.scalars(
             select(Document)
             .options(selectinload(Document.versions))
-            .where(Document.organization_id == organization_id)
+            .where(
+                Document.organization_id == organization_id,
+                readable_document_clause(user_id),
+            )
             .order_by(Document.updated_at.desc(), Document.id)
             .offset(offset)
             .limit(limit)
@@ -47,9 +52,9 @@ def list_documents(
 
 
 def get_document(
-    db: Session, organization_id: UUID, document_id: UUID
+    db: Session, organization_id: UUID, document_id: UUID, user_id: UUID | None = None
 ) -> Document | None:
-    return db.scalar(
+    statement = (
         select(Document)
         .options(selectinload(Document.versions))
         .where(
@@ -57,6 +62,9 @@ def get_document(
             Document.organization_id == organization_id,
         )
     )
+    if user_id is not None:
+        statement = statement.where(readable_document_clause(user_id))
+    return db.scalar(statement)
 
 
 def create_document(

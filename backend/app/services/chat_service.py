@@ -6,7 +6,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Conversation, ConversationMessage, OrganizationMember, User
+from app.models import Conversation, ConversationMessage, Document, OrganizationMember, User
 from app.rag.budget import reserve_chat_tokens
 from app.rag.context import make_citations, make_context_payload, relevant_citations
 from app.rag.embeddings import EmbeddingProvider
@@ -16,6 +16,7 @@ from app.rag.token_count import count_tokens
 from app.schemas.chat import ChatRequest, SourceCitation
 from app.schemas.search import SearchRequest
 from app.services.search_service import search_documents
+from app.services.document_access import readable_document_clause
 
 NO_RELEVANT_SOURCES_ANSWER = "I couldn't find relevant information in your organization's processed documents to answer that question. Try rephrasing it or upload a document that covers the topic."
 
@@ -56,6 +57,8 @@ def prepare_chat(
     membership = db.scalar(membership_query.order_by(OrganizationMember.created_at).limit(1))
     if membership is None:
         raise PermissionError("You do not have access to that organization")
+    if conversation is not None and not _conversation_sources_are_readable(db, conversation, user):
+        raise LookupError("Conversation not found")
 
     history: list[ConversationMessage] = []
     if conversation is not None and settings.chat_history_messages:
@@ -76,12 +79,12 @@ def prepare_chat(
             query=payload.question.strip(),
             top_k=20,
             organization_id=membership.organization_id,
+            retrieval_strategy=payload.retrieval_strategy,
         ),
         embedding_provider,
         budget_client,
     )
-    filtered_results = [result for result in results if result.similarity_score >= settings.rag_min_similarity]
-    selected_results = relevant_citations(payload.question, filtered_results)
+    selected_results = relevant_citations(payload.question, results)
     citations = make_citations(selected_results)
 
     prompt: list[dict[str, str]] = []
@@ -169,7 +172,7 @@ def list_conversations(db: Session, user: User) -> list[Conversation]:
 
 
 def get_conversation(db: Session, user: User, conversation_id: UUID) -> Conversation | None:
-    return db.scalar(
+    conversation = db.scalar(
         select(Conversation)
         .join(OrganizationMember, OrganizationMember.organization_id == Conversation.organization_id)
         .where(
@@ -178,3 +181,33 @@ def get_conversation(db: Session, user: User, conversation_id: UUID) -> Conversa
             OrganizationMember.user_id == user.id,
         )
     )
+    if conversation is not None and not _conversation_sources_are_readable(db, conversation, user):
+        return None
+    return conversation
+
+
+def _conversation_sources_are_readable(db: Session, conversation: Conversation, user: User) -> bool:
+    messages = db.scalars(
+        select(ConversationMessage.citations).where(
+            ConversationMessage.conversation_id == conversation.id
+        )
+    )
+    document_ids: set[UUID] = set()
+    for citations in messages:
+        for citation in citations or []:
+            try:
+                document_ids.add(UUID(str(citation["document_id"])))
+            except (KeyError, TypeError, ValueError):
+                return False
+    if not document_ids:
+        return True
+    accessible_ids = set(
+        db.scalars(
+            select(Document.id).where(
+                Document.id.in_(document_ids),
+                Document.organization_id == conversation.organization_id,
+                readable_document_clause(user.id),
+            )
+        )
+    )
+    return accessible_ids == document_ids

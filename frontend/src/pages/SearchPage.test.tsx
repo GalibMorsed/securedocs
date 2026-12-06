@@ -23,7 +23,8 @@ describe("SearchPage", () => {
     fireEvent.change(screen.getByLabelText("Search documents"), { target: { value: "incident reporting" } });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByText(result.content)).toBeInTheDocument();
-    expect(screen.getByText("Page 4 · 87% match")).toBeInTheDocument();
+    expect(screen.getByText(/Page 4.*87% relevance.*87% cosine/)).toBeInTheDocument();
+    expect(mockedSearch).toHaveBeenCalledWith("incident reporting", 8, "vector");
     expect(screen.getByRole("link", { name: "Security policy" })).toHaveAttribute("href", "/documents#document-doc-1");
   });
 

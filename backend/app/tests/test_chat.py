@@ -1,5 +1,5 @@
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.rag.generation import GenerationChunk
 from app.schemas.search import SearchResult
@@ -91,3 +91,71 @@ def test_chat_returns_no_context_without_calling_llm(auth_client, monkeypatch):
 
 def test_chat_requires_authentication(client):
     assert client.post("/api/v1/chat", json={"question": "What does our policy say?"}).status_code == 401
+
+
+def test_conversation_history_is_hidden_after_cited_document_access_is_revoked(auth_client):
+    from app.core.security import create_access_token, hash_password
+    from app.models import (
+        Conversation,
+        ConversationMessage,
+        Document,
+        DocumentPermission,
+        DocumentVersion,
+        OrganizationMember,
+        User,
+    )
+
+    owner_token = _token(auth_client, "citation-owner@example.com", "Citation ACL Org")
+    owner_user_id = auth_client.get(
+        "/api/v1/auth/me", headers={"Authorization": f"Bearer {owner_token}"}
+    ).json()["id"]
+    with auth_client.app.state.test_session() as db:
+        owner = db.get(User, UUID(owner_user_id))
+        owner_membership = db.query(OrganizationMember).filter_by(user_id=owner.id).one()
+        member = User(email="citation-member@example.com", password_hash=hash_password("correct horse battery staple"), full_name="Member")
+        alternate = User(email="citation-alternate@example.com", password_hash=hash_password("correct horse battery staple"), full_name="Alternate")
+        db.add_all([member, alternate])
+        db.flush()
+        db.add_all([
+            OrganizationMember(organization_id=owner_membership.organization_id, user_id=member.id, role="member"),
+            OrganizationMember(organization_id=owner_membership.organization_id, user_id=alternate.id, role="member"),
+        ])
+        document = Document(
+            organization_id=owner_membership.organization_id,
+            owner_id=owner.id,
+            name="Restricted source",
+            status="ready",
+        )
+        db.add(document)
+        db.flush()
+        db.add_all([
+            DocumentVersion(document_id=document.id, version_number=1, name=document.name, created_by=owner.id),
+            DocumentPermission(document_id=document.id, user_id=member.id, permission="read"),
+        ])
+        db.flush()
+        conversation = Conversation(
+            organization_id=owner_membership.organization_id,
+            user_id=member.id,
+            title="Question about restricted source",
+        )
+        db.add(conversation)
+        db.flush()
+        db.add(ConversationMessage(
+            conversation_id=conversation.id,
+            organization_id=conversation.organization_id,
+            user_id=member.id,
+            role="assistant",
+            content="Previously authorized answer.",
+            citations=[{"document_id": str(document.id)}],
+        ))
+        db.query(DocumentPermission).filter_by(document_id=document.id, user_id=member.id).delete()
+        db.add(DocumentPermission(document_id=document.id, user_id=alternate.id, permission="read"))
+        db.commit()
+        member_token = create_access_token(member.id)
+        conversation_id = conversation.id
+
+    response = auth_client.get(
+        f"/api/v1/chat/conversations/{conversation_id}",
+        headers={"Authorization": f"Bearer {member_token}"},
+    )
+    assert response.status_code == 404

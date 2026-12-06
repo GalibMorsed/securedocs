@@ -78,7 +78,7 @@ def list_documents(
 ) -> list[DocumentResponse]:
     membership = _require_membership(db, current_user)
     documents = document_service.list_documents(
-        db, membership.organization_id, offset=offset, limit=limit
+        db, membership.organization_id, current_user.id, offset=offset, limit=limit
     )
     return [DocumentResponse.model_validate(document) for document in documents]
 
@@ -151,7 +151,7 @@ def download_document(
 ) -> StreamingResponse:
     membership = _require_membership(db, current_user)
     document = document_service.get_document(
-        db, membership.organization_id, document_id
+        db, membership.organization_id, document_id, current_user.id
     )
     if document is None or document.storage_key is None:
         raise HTTPException(status_code=404, detail="Document file not found")
@@ -189,7 +189,7 @@ def read_document(
 ) -> DocumentResponse:
     membership = _require_membership(db, current_user)
     document = document_service.get_document(
-        db, membership.organization_id, document_id
+        db, membership.organization_id, document_id, current_user.id
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -210,7 +210,7 @@ def update_document(
 ) -> DocumentResponse:
     membership = _require_membership(db, current_user)
     document = document_service.get_document(
-        db, membership.organization_id, document_id
+        db, membership.organization_id, document_id, current_user.id
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -243,7 +243,7 @@ def retry_document_processing(
 ) -> DocumentResponse:
     membership = _require_membership(db, current_user)
     document = document_service.get_document(
-        db, membership.organization_id, document_id
+        db, membership.organization_id, document_id, current_user.id
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -288,7 +288,7 @@ def delete_document(
 ) -> Response:
     membership = _require_membership(db, current_user)
     document = document_service.get_document(
-        db, membership.organization_id, document_id
+        db, membership.organization_id, document_id, current_user.id
     )
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found")

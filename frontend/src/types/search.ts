@@ -4,7 +4,9 @@ export type SearchResult = {
   chunk_id: string;
   content: string;
   page_number: number | null;
-  similarity_score: number;
+  similarity_score: number | null;
+  retrieval_score?: number | null;
 };
 
 export type SearchResponse = { results: SearchResult[] };
+export type RetrievalStrategy = "vector" | "hybrid";
