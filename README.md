@@ -128,9 +128,21 @@ Open http://localhost:5173. The status page checks API dependencies; the Celery 
 ## Tests
 
 ```powershell
-cd backend;  pytest
-cd frontend; npm test
+cd backend
+pip install -r requirements-dev.txt
+pytest
+
+cd ../frontend
+npm ci
+npm test -- --run
+npm run build
 ```
+
+Pull requests and pushes to `main` run the complete backend and frontend suites, the production frontend build, Docker builds for the API/worker/frontend, and a one-head Alembic upgrade against PostgreSQL with pgvector. CI uses mocked/no provider calls; live search/chat evaluation remains a separate, potentially billable operation.
+
+## AWS staging infrastructure
+
+The Terraform staging stack is in `infrastructure/aws/staging`. It provisions restricted HTTPS ingress, private API/worker/frontend Fargate services, private RDS PostgreSQL and TLS/authenticated Redis, versioned private S3 storage, ECR, Secrets Manager, CloudWatch logs/alarms, and non-root runtime containers. Read that directory’s README for ECR bootstrap, secrets, migration, DNS, and verification steps. No cloud resources are created by CI.
 
 ## Phase 1 done when
 

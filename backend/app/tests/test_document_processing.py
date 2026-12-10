@@ -38,6 +38,7 @@ def _process(db, client, document_id):
 TEXT_MIME = "text/plain"
 PDF_MIME = "application/pdf"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_ORG_BY_TOKEN: dict[str, str] = {}
 
 
 def _register(client, email: str, organization: str) -> str:
@@ -51,13 +52,22 @@ def _register(client, email: str, organization: str) -> str:
         },
     )
     assert response.status_code == 201
-    return response.json()["access_token"]
+    token = response.json()["access_token"]
+    organization_id = client.get("/api/v1/organizations", headers={"Authorization": f"Bearer {token}"}).json()[0]["id"]
+    _ORG_BY_TOKEN[token] = organization_id
+    return token
+
+
+def _headers(value: str) -> dict[str, str]:
+    token = value
+    organization_id = _ORG_BY_TOKEN[token]
+    return {"Authorization": f"Bearer {token}", "X-Organization-ID": organization_id}
 
 
 def _upload_text(client, token: str, content: bytes = b"The searchable contents."):
     return client.post(
         "/api/v1/documents/upload",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=_headers(token),
         files={"file": ("notes.txt", content, TEXT_MIME)},
     )
 
@@ -202,7 +212,7 @@ def test_worker_marks_ready_and_is_idempotent(auth_client):
         assert all(chunk.embedding is not None for chunk in db.query(DocumentChunk).filter_by(document_id=document_id))
         assert db.query(DocumentChunk).filter_by(document_id=document_id).count() == chunks_before
 
-    listed = auth_client.get("/api/v1/documents", headers={"Authorization": f"Bearer {token}"})
+    listed = auth_client.get("/api/v1/documents", headers=_headers(token))
     assert listed.json()[0]["status"] == "ready"
 
 
@@ -214,7 +224,7 @@ def test_empty_document_fails_safely_and_can_be_retried(auth_client):
         assert _process(db, auth_client, document_id) == "failed"
 
     failed = auth_client.get(
-        f"/api/v1/documents/{document_id}", headers={"Authorization": f"Bearer {token}"}
+        f"/api/v1/documents/{document_id}", headers=_headers(token)
     ).json()
     assert failed["status"] == "failed"
     assert failed["processed_at"] is not None
@@ -222,7 +232,7 @@ def test_empty_document_fails_safely_and_can_be_retried(auth_client):
 
     retried = auth_client.post(
         f"/api/v1/documents/{document_id}/retry",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=_headers(token),
     )
     assert retried.status_code == 202
     assert retried.json()["status"] == "uploaded"
@@ -238,14 +248,14 @@ def test_retry_is_organization_scoped_and_rejects_ready_document(auth_client):
 
     cross_org = auth_client.post(
         f"/api/v1/documents/{document_id}/retry",
-        headers={"Authorization": f"Bearer {outsider}"},
+        headers=_headers(outsider),
     )
     assert cross_org.status_code == 404
     with auth_client.app.state.test_session() as db:
         assert _process(db, auth_client, document_id) == "ready"
     already_ready = auth_client.post(
         f"/api/v1/documents/{document_id}/retry",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=_headers(token),
     )
     assert already_ready.status_code == 409
 

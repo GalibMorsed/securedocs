@@ -11,6 +11,8 @@ from app.services import document_service
 from app.services.file_validation import validate_file
 from app.storage import StorageError
 
+_ORG_BY_TOKEN: dict[str, str] = {}
+
 
 def _register(client, *, email: str, organization: str) -> dict:
     response = client.post(
@@ -23,11 +25,17 @@ def _register(client, *, email: str, organization: str) -> dict:
         },
     )
     assert response.status_code == 201
-    return response.json()
+    account = response.json()
+    organizations = client.get("/api/v1/organizations", headers={"Authorization": f"Bearer {account['access_token']}"}).json()
+    _ORG_BY_TOKEN[account["access_token"]] = organizations[0]["id"]
+    return account
 
 
 def _headers(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    values = {"Authorization": f"Bearer {token}"}
+    if token in _ORG_BY_TOKEN:
+        values["X-Organization-ID"] = _ORG_BY_TOKEN[token]
+    return values
 
 
 def test_document_metadata_crud_and_version_history(auth_client):
@@ -181,6 +189,7 @@ def test_viewer_can_read_but_cannot_create_or_edit_documents(auth_client):
         )
         db.commit()
         viewer_token = create_access_token(viewer.id)
+        _ORG_BY_TOKEN[viewer_token] = str(owner_membership.organization_id)
 
     viewer_headers = _headers(viewer_token)
     assert len(auth_client.get("/api/v1/documents", headers=viewer_headers).json()) == 1
@@ -228,6 +237,7 @@ def test_document_edit_permission_grant_allows_member_to_edit(auth_client):
         )
         db.commit()
         member_token = create_access_token(member.id)
+        _ORG_BY_TOKEN[member_token] = str(organization_id)
 
     updated = auth_client.patch(
         f"/api/v1/documents/{document_id}",
@@ -263,6 +273,8 @@ def test_explicit_document_grants_scope_read_access_inside_organization(auth_cli
         db.commit()
         reader_token = create_access_token(reader.id)
         other_token = create_access_token(other_member.id)
+        _ORG_BY_TOKEN[reader_token] = str(organization_id)
+        _ORG_BY_TOKEN[other_token] = str(organization_id)
 
     owner_headers = _headers(owner_account["access_token"])
     reader_headers = _headers(reader_token)

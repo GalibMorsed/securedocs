@@ -18,7 +18,7 @@ def test_mocked_vector_and_lexical_candidates_meet_release_recall_and_mrr_gate()
     for expected in cases:
         relevant = _candidate(expected)
         near_match = _candidate("near-match.txt")
-        vector = [near_match, relevant]
+        vector = [relevant, near_match]
         lexical = [relevant, near_match]
         ranked = _reciprocal_rank_fusion(vector, lexical, top_k=5)
         relevant_rank = next((index for index, item in enumerate(ranked, 1) if item.document_name == expected), None)

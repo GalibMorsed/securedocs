@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.api.v1.dependencies import get_current_user
-from app.api.v1.organizations import require_membership
+from app.api.v1.organizations import explicit_organization_id, require_membership
 from app.core.database import get_db
 from app.models import Document, DocumentPermission, OrganizationMember, User
 
@@ -31,12 +31,12 @@ def _authorized(db: Session, user: User, document_id: UUID, organization_id: UUI
     return document
 
 @router.get("", response_model=list[PermissionResponse])
-def list_permissions(document_id: UUID, organization_id: UUID = Query(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def list_permissions(document_id: UUID, organization_id: UUID = Depends(explicit_organization_id), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _authorized(db, user, document_id, organization_id)
     return list(db.scalars(select(DocumentPermission).where(DocumentPermission.document_id == document_id)))
 
 @router.post("", response_model=PermissionResponse, status_code=201)
-def grant_permission(document_id: UUID, payload: PermissionInput, organization_id: UUID = Query(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def grant_permission(document_id: UUID, payload: PermissionInput, organization_id: UUID = Depends(explicit_organization_id), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _authorized(db, user, document_id, organization_id)
     if db.scalar(select(OrganizationMember.id).where(OrganizationMember.organization_id == organization_id, OrganizationMember.user_id == payload.user_id)) is None:
         raise HTTPException(404, "Organization member not found")
@@ -47,7 +47,7 @@ def grant_permission(document_id: UUID, payload: PermissionInput, organization_i
     return row
 
 @router.patch("/{permission_id}", response_model=PermissionResponse)
-def update_permission(document_id: UUID, permission_id: UUID, payload: PermissionInput, organization_id: UUID = Query(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def update_permission(document_id: UUID, permission_id: UUID, payload: PermissionInput, organization_id: UUID = Depends(explicit_organization_id), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _authorized(db, user, document_id, organization_id)
     row = db.scalar(select(DocumentPermission).where(DocumentPermission.id == permission_id, DocumentPermission.document_id == document_id))
     if row is None: raise HTTPException(404, "Document permission not found")
@@ -55,7 +55,7 @@ def update_permission(document_id: UUID, permission_id: UUID, payload: Permissio
     row.user_id = payload.user_id; row.permission = payload.permission; db.commit(); db.refresh(row); return row
 
 @router.delete("/{permission_id}", status_code=204)
-def revoke_permission(document_id: UUID, permission_id: UUID, organization_id: UUID = Query(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def revoke_permission(document_id: UUID, permission_id: UUID, organization_id: UUID = Depends(explicit_organization_id), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _authorized(db, user, document_id, organization_id)
     row = db.scalar(select(DocumentPermission).where(DocumentPermission.id == permission_id, DocumentPermission.document_id == document_id))
     if row is None: raise HTTPException(404, "Document permission not found")

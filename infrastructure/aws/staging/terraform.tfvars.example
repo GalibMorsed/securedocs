@@ -1,0 +1,6 @@
+aws_region            = "us-east-1"
+domain_name           = "securedocs-staging.example.com"
+acm_certificate_arn   = "arn:aws:acm:us-east-1:000000000000:certificate/replace-me"
+allowed_ingress_cidrs  = ["198.51.100.10/32"]
+image_tag             = "replace-with-an-immutable-release-tag"
+alert_email           = "staging-ops@example.com"

@@ -3,7 +3,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, EmailStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,6 +41,20 @@ def require_membership(db: Session, user: User, organization_id: UUID) -> Organi
     if membership is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to that organization")
     return membership
+
+
+def explicit_organization_id(
+    current_user: User = Depends(get_current_user),
+    organization_id: UUID | None = Query(default=None),
+    header_organization_id: UUID | None = Header(default=None, alias="X-Organization-ID"),
+) -> UUID:
+    """Require the caller to explicitly select exactly one organization context."""
+    if organization_id is not None and header_organization_id is not None and organization_id != header_organization_id:
+        raise HTTPException(status_code=422, detail="Organization IDs do not match")
+    selected = organization_id or header_organization_id
+    if selected is None:
+        raise HTTPException(status_code=422, detail="An explicit organization ID is required")
+    return selected
 
 
 class MemberResponse(BaseModel):
